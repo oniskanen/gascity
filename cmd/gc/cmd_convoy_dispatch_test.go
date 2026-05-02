@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,12 +14,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gastownhall/gascity/internal/api"
 	"github.com/gastownhall/gascity/internal/beads"
 	"github.com/gastownhall/gascity/internal/config"
 	"github.com/gastownhall/gascity/internal/dispatch"
 	"github.com/gastownhall/gascity/internal/events"
 	"github.com/gastownhall/gascity/internal/formula"
 	"github.com/gastownhall/gascity/internal/runtime"
+	"github.com/gastownhall/gascity/internal/session"
 	"github.com/gastownhall/gascity/internal/sourceworkflow"
 )
 
@@ -2496,6 +2499,89 @@ func TestWorkflowEventRelevantRejectsNonBeadEvents(t *testing.T) {
 		if workflowEventRelevant(evt) {
 			t.Fatalf("workflowEventRelevant(%q) = true, want false", evt.Type)
 		}
+	}
+}
+
+func TestWorkflowEventRelevantFiltersBeadPayloads(t *testing.T) {
+	encode := func(b beads.Bead) []byte {
+		raw, err := json.Marshal(api.BeadEventPayload{Bead: b})
+		if err != nil {
+			t.Fatalf("marshal payload: %v", err)
+		}
+		return raw
+	}
+
+	cases := []struct {
+		name string
+		evt  events.Event
+		want bool
+	}{
+		{
+			name: "session_bead_update_rejected",
+			evt: events.Event{
+				Type:    events.BeadUpdated,
+				Payload: encode(beads.Bead{ID: "ga-sess1", Labels: []string{session.LabelSession}}),
+			},
+			want: false,
+		},
+		{
+			name: "order_tracking_close_rejected",
+			evt: events.Event{
+				Type:    events.BeadClosed,
+				Payload: encode(beads.Bead{ID: "ga-ord1", Labels: []string{labelOrderTracking}}),
+			},
+			want: false,
+		},
+		{
+			name: "workflow_topology_kind_rejected",
+			evt: events.Event{
+				Type:    events.BeadUpdated,
+				Payload: encode(beads.Bead{ID: "ga-wf1", Metadata: map[string]string{"gc.kind": "workflow"}}),
+			},
+			want: false,
+		},
+		{
+			name: "control_dispatcher_kind_accepted",
+			evt: events.Event{
+				Type:    events.BeadCreated,
+				Payload: encode(beads.Bead{ID: "ga-chk1", Metadata: map[string]string{"gc.kind": "check"}}),
+			},
+			want: true,
+		},
+		{
+			name: "ralph_kind_accepted",
+			evt: events.Event{
+				Type:    events.BeadUpdated,
+				Payload: encode(beads.Bead{ID: "ga-rlph1", Metadata: map[string]string{"gc.kind": "ralph"}}),
+			},
+			want: true,
+		},
+		{
+			name: "no_kind_no_filtered_label_accepted",
+			evt: events.Event{
+				Type:    events.BeadCreated,
+				Payload: encode(beads.Bead{ID: "ga-plain1", Labels: []string{"work"}}),
+			},
+			want: true,
+		},
+		{
+			name: "missing_payload_accepted",
+			evt:  events.Event{Type: events.BeadUpdated},
+			want: true,
+		},
+		{
+			name: "malformed_payload_accepted",
+			evt:  events.Event{Type: events.BeadUpdated, Payload: []byte("not-json")},
+			want: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := workflowEventRelevant(tc.evt); got != tc.want {
+				t.Fatalf("workflowEventRelevant = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

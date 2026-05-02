@@ -10,11 +10,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gastownhall/gascity/internal/api"
 	"github.com/gastownhall/gascity/internal/beads"
 	"github.com/gastownhall/gascity/internal/config"
 	"github.com/gastownhall/gascity/internal/dispatch"
 	"github.com/gastownhall/gascity/internal/events"
 	"github.com/gastownhall/gascity/internal/formula"
+	"github.com/gastownhall/gascity/internal/session"
 	"github.com/gastownhall/gascity/internal/shellquote"
 	"github.com/gastownhall/gascity/internal/sling"
 )
@@ -404,9 +406,28 @@ func waitForRelevantWorkflowWakeWithTrace(eventCh <-chan workflowWatchResult, sl
 	}
 }
 
+// workflowEventRelevant reports whether a city event should wake the
+// control-dispatcher --follow loop. Bead lifecycle events on session beads
+// (own heartbeats and any other gc:session bead update) and on order-tracking
+// beads (gate-sweep / *-health tickers) are filtered out at the subscriber
+// boundary so they do not drive the wake-rate up; the dispatcher only ever
+// processes beads with a control-dispatcher gc.kind anyway. Events whose
+// payload cannot be decoded fall through to the legacy accept-all behaviour
+// so unknown future bead shapes don't get silently swallowed.
 func workflowEventRelevant(evt events.Event) bool {
 	switch evt.Type {
 	case events.BeadCreated, events.BeadClosed, events.BeadUpdated:
+		var p api.BeadEventPayload
+		if err := json.Unmarshal(evt.Payload, &p); err == nil {
+			if kind := strings.TrimSpace(p.Bead.Metadata["gc.kind"]); kind != "" && !isControlDispatcherKind(kind) {
+				return false
+			}
+			for _, lbl := range p.Bead.Labels {
+				if lbl == session.LabelSession || lbl == labelOrderTracking {
+					return false
+				}
+			}
+		}
 		return true
 	default:
 		return false
