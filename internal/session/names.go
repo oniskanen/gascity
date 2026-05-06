@@ -596,6 +596,18 @@ func ensureSessionAliasAvailable(store beads.Store, cfg *config.City, alias, sel
 			if selfOwner != "" && selfOwner == alias {
 				continue
 			}
+			// gc-entk26: when a bead's CURRENT `alias` has moved on from
+			// its original `agent_name` (rename path updates alias and
+			// alias_history but not agent_name), the agent_name is a
+			// stale historical identity and must not block fresh claims
+			// for that name. The bead's current claim is in `alias`,
+			// already validated above. Without this gate, every pool
+			// reorg (e.g. wren-2 promoted to wren-1, new wren-2 spawn)
+			// loops on alias-unavailable until the historical bead
+			// closes — the wedge documented in gc-entk26's incident note.
+			if currentAlias := strings.TrimSpace(b.Metadata["alias"]); currentAlias != "" && currentAlias != alias {
+				continue
+			}
 			return fmt.Errorf("%w: %q conflicts with concrete session identity on %s", ErrSessionAliasExists, alias, b.ID)
 		}
 		// Historical aliases are compatibility-only input and do not reserve

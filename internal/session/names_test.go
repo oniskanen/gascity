@@ -327,6 +327,57 @@ func TestEnsureAliasAvailableWithConfig_AllowsLiveAliasHistoryReuse(t *testing.T
 	}
 }
 
+// TestEnsureAliasAvailable_AllowsRenamedAgentNameReuse covers gc-entk26:
+// when a pool member is renamed (e.g. wren-2 promoted to wren-1 after the
+// previous wren-1 cleared), the renamed bead's `agent_name` still records
+// its prior identity ("wren-2") while `alias` reflects the new one
+// ("wren-1"). A fresh wren-2 spawn must be able to claim the wren-2 alias
+// — the historical agent_name is not a current claim. Without this, every
+// pool reorg loops on alias-unavailable.
+func TestEnsureAliasAvailable_AllowsRenamedAgentNameReuse(t *testing.T) {
+	store := beads.NewMemStore()
+	// gc-fjawdd shape: was originally wren-2, renamed to wren-1.
+	_, err := store.Create(beads.Bead{
+		Type:   BeadType,
+		Labels: []string{LabelSession},
+		Metadata: map[string]string{
+			"agent_name":             "gc-chat/wren-2",
+			"alias":                  "gc-chat/wren-1",
+			aliasHistoryMetadataKey:  "gc-chat/wren-2",
+		},
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	if err := EnsureAliasAvailable(store, "gc-chat/wren-2", ""); err != nil {
+		t.Fatalf("EnsureAliasAvailable(renamed agent_name reuse) = %v, want nil (historical agent_name should not block)", err)
+	}
+}
+
+// TestEnsureAliasAvailable_RejectsAliaslessAgentNameClaim ensures the
+// renamed-bead skip introduced for gc-entk26 does NOT regress the case
+// where a bead truly is laying claim to the name. A bead with no current
+// alias but agent_name == requested is still mid-creation and must block.
+func TestEnsureAliasAvailable_RejectsAliaslessAgentNameClaim(t *testing.T) {
+	store := beads.NewMemStore()
+	_, err := store.Create(beads.Bead{
+		Type:   BeadType,
+		Labels: []string{LabelSession},
+		Metadata: map[string]string{
+			"agent_name": "gc-chat/wren-2",
+			// alias intentionally empty — pre-pool-stamp creation state
+		},
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	if err := EnsureAliasAvailable(store, "gc-chat/wren-2", ""); !errors.Is(err, ErrSessionAliasExists) {
+		t.Fatalf("EnsureAliasAvailable(aliasless agent_name) error = %v, want %v", err, ErrSessionAliasExists)
+	}
+}
+
 func TestEnsureAliasAvailable_AllowsClosedSessionNameReuse(t *testing.T) {
 	store := beads.NewMemStore()
 	bead, err := store.Create(beads.Bead{
