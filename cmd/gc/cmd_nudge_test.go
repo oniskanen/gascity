@@ -111,6 +111,9 @@ func TestMarkQueuedNudgeTerminalFallsBackWhenStoredBeadIDEmpty(t *testing.T) {
 	if bead.Metadata["state"] != "expired" {
 		t.Fatalf("state = %q, want expired", bead.Metadata["state"])
 	}
+	if !bead.Ephemeral {
+		t.Errorf("nudge bead %s is not ephemeral, want Ephemeral=true", bead.ID)
+	}
 }
 
 func TestMarkQueuedNudgeTerminalFallsBackFromMissingStoredBeadID(t *testing.T) {

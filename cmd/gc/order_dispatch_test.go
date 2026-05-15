@@ -203,6 +203,14 @@ func TestOrderDispatchCooldownDue(t *testing.T) {
 	if !found {
 		t.Error("tracking bead missing order-run:test-order label")
 	}
+	// Tracking beads (Title prefix "order:") must be ephemeral so the bd
+	// purge reaper can reclaim them once closed instead of letting orders
+	// pile up in the ledger. The materialized work bead is not ephemeral.
+	for _, b := range all {
+		if strings.HasPrefix(b.Title, "order:") && !b.Ephemeral {
+			t.Errorf("tracking bead %s is not ephemeral, want Ephemeral=true", b.ID)
+		}
+	}
 
 	work := workBeadByOrderLabel(t, store, "order-run:test-order")
 	if !slicesContain(work.Labels, "order-run:test-order") {

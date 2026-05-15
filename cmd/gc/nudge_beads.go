@@ -111,6 +111,9 @@ func ensureQueuedNudgeBead(store beads.Store, item queuedNudge) (string, bool, e
 			"source:" + item.Source,
 		},
 		Metadata: meta,
+		// Ephemeral so the bd purge reaper can reclaim closed nudge beads
+		// rather than leaving them in the durable ledger (gc-hd6ww2).
+		Ephemeral: true,
 	})
 	if err != nil {
 		return "", false, err

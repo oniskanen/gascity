@@ -33,6 +33,11 @@ type Bead struct {
 	Labels       []string          `json:"labels,omitempty"`
 	Metadata     map[string]string `json:"metadata,omitempty"`
 	Dependencies []Dep             `json:"dependencies,omitempty"`
+	// Ephemeral marks the bead as short-lived and eligible for TTL
+	// compaction once closed. Write-only hint on Create — the bd CLI
+	// surfaces it via the --ephemeral flag; bd show does not echo it
+	// back, so this field is not populated by reads.
+	Ephemeral bool `json:"ephemeral,omitempty"`
 }
 
 // UpdateOpts specifies which fields to change. Nil pointers are skipped.

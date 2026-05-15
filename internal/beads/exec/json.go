@@ -25,6 +25,7 @@ type createRequest struct {
 	Assignee    string            `json:"assignee,omitempty"`
 	From        string            `json:"from,omitempty"`
 	Metadata    map[string]string `json:"metadata,omitempty"`
+	Ephemeral   bool              `json:"ephemeral,omitempty"`
 }
 
 // updateRequest is the JSON wire format sent on stdin for update operations.
@@ -79,6 +80,7 @@ func marshalCreate(b beads.Bead) ([]byte, error) {
 		Assignee:    b.Assignee,
 		From:        b.From,
 		Metadata:    b.Metadata,
+		Ephemeral:   b.Ephemeral,
 	}
 	return json.Marshal(r)
 }
